@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BayarLink — Link Bayar XLM untuk Penjual Kecil di Stellar</title>
+<meta name="description" content="BayarLink: penjual kecil bikin link bayar, pembeli bayar pakai XLM di Stellar testnet, penjual langsung lihat status Lunas. Tanpa backend, tanpa biaya.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9A%93%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<!-- Pustaka di-vendor di repo (tanpa CDN) supaya demo jalan dari GitHub Pages
+     tanpa dependensi eksternal: @stellar/stellar-sdk 12.3.0 (Apache-2.0),
+     qrcode-generator 1.4.4 (MIT). Lihat vendor/README.md. -->
+<script src="vendor/stellar-sdk.min.js"></script>
+<script src="vendor/qrcode.min.js"></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">⚓</span>
+      <div>
+        <h1>BayarLink</h1>
+        <p class="tagline">Link bayar XLM untuk penjual kecil — di Stellar</p>
+      </div>
+    </div>
+    <span class="net-badge">Stellar Testnet</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <p class="intro">
+    Jualan ikan, sayur, atau apa saja? Buat link bayar, kirim ke pembeli lewat
+    WhatsApp, dan lihat statusnya berubah jadi <strong>Lunas</strong> begitu
+    pembeli membayar. Tanpa daftar, tanpa backend, tanpa biaya — semua tercatat
+    di ledger Stellar.
+  </p>
+
+  <!-- ============ PAY VIEW (dibuka lewat link bayar) ============ -->
+  <section id="pay-view" class="card hidden" aria-label="Bayar">
+    <h2>Bayar Pesanan</h2>
+    <div id="pay-details" class="pay-details"></div>
+    <div id="pay-actions">
+      <button id="btn-connect" class="btn btn-primary">Hubungkan Freighter</button>
+      <p id="buyer-info" class="muted hidden"></p>
+      <button id="btn-pay" class="btn btn-pay hidden">Bayar Sekarang</button>
+      <p class="hint">Pembayaran memakai dompet Freighter dan jaringan Stellar Testnet.
+        Tidak ada dana asli yang dipakai di sini.</p>
+    </div>
+    <div id="pay-result" class="result hidden"></div>
+    <p class="muted small"><a href="./">← Buat link bayar sendiri</a></p>
+  </section>
+
+  <!-- ============ TABS (Buat Link / Cek Status) ============ -->
+  <nav class="tabs" id="main-tabs" aria-label="Menu utama">
+    <button class="tab active" data-tab="create">Buat Link Bayar</button>
+    <button class="tab" data-tab="status">Cek Status Link</button>
+  </nav>
+
+  <!-- ============ CREATE VIEW ============ -->
+  <section id="create-view" class="card" aria-label="Buat link bayar">
+    <h2>Buat Link Bayar</h2>
+    <form id="create-form">
+      <label>
+        Alamat Stellar penjual
+        <input id="seller-address" type="text" placeholder="GABC… (alamat publik Stellar)"
+               autocomplete="off" spellcheck="false" required>
+      </label>
+      <button type="button" id="btn-fill-seller" class="btn btn-ghost">
+        Isi dari Freighter
+      </button>
+      <label>
+        Nama barang / pesanan
+        <input id="item-name" type="text" placeholder="cth: Ikan Tuna 1 kg" maxlength="80" required>
+      </label>
+      <label>
+        Harga (XLM)
+        <input id="amount" type="number" min="0.0000001" step="0.0000001"
+               placeholder="cth: 12.5" inputmode="decimal" required>
+      </label>
+      <label>
+        Catatan untuk pembeli <span class="muted">(opsional)</span>
+        <input id="note" type="text" placeholder="cth: Ambil di dermaga jam 5 sore" maxlength="140">
+      </label>
+      <button type="submit" class="btn btn-primary">Buat Link Bayar</button>
+      <p id="create-error" class="error hidden"></p>
+    </form>
+
+    <div id="link-result" class="result hidden">
+      <h3>Link bayar sudah jadi</h3>
+      <p class="muted">Kode pembayaran: <strong id="memo-code"></strong> — kode ini yang
+        dipakai untuk mengenali pembayaranmu di ledger.</p>
+      <div class="link-row">
+        <input id="pay-link" type="text" readonly>
+        <button id="btn-copy" class="btn btn-secondary">Salin Link</button>
+      </div>
+      <div id="qr-box" class="qr-box hidden"></div>
+      <p class="hint">Kirim link (atau QR) ini ke pembeli. Pembeli buka link, hubungkan
+        Freighter, lalu bayar.</p>
+      <button id="btn-open-status" class="btn btn-ghost">Lihat status link ini →</button>
+    </div>
+  </section>
+
+  <!-- ============ STATUS VIEW ============ -->
+  <section id="status-view" class="card hidden" aria-label="Cek status link">
+    <h2>Cek Status Link</h2>
+    <form id="status-form">
+      <label>
+        Tempel link bayar
+        <input id="status-link" type="text"
+               placeholder="https://…/index.html?to=G…&amp;amount=…&amp;memo=BL-…" autocomplete="off" spellcheck="false">
+      </label>
+      <p class="or">— atau isi manual —</p>
+      <label>
+        Alamat Stellar penjual
+        <input id="status-seller" type="text" placeholder="GABC…" autocomplete="off" spellcheck="false">
+      </label>
+      <label>
+        Kode pembayaran (memo)
+        <input id="status-memo" type="text" placeholder="cth: BL-A1B2C3" autocomplete="off" spellcheck="false">
+      </label>
+      <label>
+        Jumlah (XLM)
+        <input id="status-amount" type="number" min="0.0000001" step="0.0000001" placeholder="cth: 12.5" inputmode="decimal">
+      </label>
+      <button type="submit" class="btn btn-primary">Cek Status</button>
+      <p id="status-error" class="error hidden"></p>
+    </form>
+    <div id="status-result" class="result hidden"></div>
+    <p class="hint">Status diperbarui otomatis setiap 15 detik selama halaman ini dibuka
+      dan pembayaran belum ditemukan.</p>
+  </section>
+
+  <footer class="site-footer">
+    <p class="muted small">
+      BayarLink berjalan di <strong>Stellar Testnet</strong> — semua XLM di sini
+      adalah uang testnet tanpa nilai asli. Pembayaran diverifikasi langsung dari
+      Horizon (<code>horizon-testnet.stellar.org</code>), tanpa server perantara.
+      Butuh XLM testnet? Minta di
+      <a href="https://laboratory.stellar.org/#account-creator?network=test" target="_blank" rel="noopener">Stellar Laboratory</a>
+      (Friendbot). Dompet yang dipakai pembeli:
+      <a href="https://www.freighter.app/" target="_blank" rel="noopener">Freighter</a>.
+    </p>
+    <p class="muted small">Dibuat untuk Stellar Hacks: Full Orbit 2026 · MIT License</p>
+  </footer>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
